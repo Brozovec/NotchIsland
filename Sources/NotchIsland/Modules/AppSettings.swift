@@ -18,6 +18,8 @@ final class AppSettings: ObservableObject {
     @Published var discordAccessToken: String { didSet { d.set(discordAccessToken, forKey: "discordAccessToken") } }
     @Published var favoriteStops: [String] { didSet { d.set(favoriteStops, forKey: "favoriteStops") } }
     @Published var screenshotFolder: String { didSet { d.set(screenshotFolder, forKey: "screenshotFolder") } }
+    /// Na kterém monitoru je ostrůvek: "notch" (vestavěný s výřezem), "main" (s hlavní lištou), "mouse" (kde je kurzor).
+    @Published var displayMode: String { didSet { d.set(displayMode, forKey: "displayMode"); Task { @MainActor in NotchController.relocate?() } } }
 
     private init() {
         golemioToken = d.string(forKey: "golemioToken") ?? ""
@@ -32,5 +34,6 @@ final class AppSettings: ObservableObject {
         discordAccessToken = d.string(forKey: "discordAccessToken") ?? ""
         favoriteStops = d.stringArray(forKey: "favoriteStops") ?? ["Anděl"]
         screenshotFolder = d.string(forKey: "screenshotFolder") ?? (NSHomeDirectory() + "/Pictures/NotchIsland")
+        displayMode = d.string(forKey: "displayMode") ?? "notch"
     }
 }

@@ -25,6 +25,16 @@ struct SettingsView: View {
                     Toggle(isOn: $launchAtLogin) { Text(L("Spouštět po přihlášení")).font(.system(size: 11)).foregroundStyle(.white.opacity(0.85)) }
                         .toggleStyle(.switch).controlSize(.mini)
                         .onChange(of: launchAtLogin) { _, v in LaunchAtLogin.set(v); launchAtLogin = LaunchAtLogin.isEnabled }
+                    HStack {
+                        Text(L("Monitor")).font(.system(size: 11)).foregroundStyle(.white.opacity(0.85))
+                        Spacer()
+                        Picker("", selection: $s.displayMode) {
+                            Text(L("S výřezem")).tag("notch")
+                            Text(L("Hlavní")).tag("main")
+                            Text(L("Pod kurzorem")).tag("mouse")
+                        }.pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
+                    }
+                    note(L("Při více monitorech: kde se ostrůvek zobrazí. „Pod kurzorem“ ho přesune na monitor, kde máš myš."))
                     note(L("Verze 1.0 · Adam Brož · github.com/brozovec/NotchIsland"))
                 }
                 section(L("Moduly")) {

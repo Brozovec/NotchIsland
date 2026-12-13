@@ -8,15 +8,29 @@ struct NotchGeometry {
     let windowSize = CGSize(width: 1040, height: 340)
     let expandedSize = CGSize(width: 900, height: 152)
 
-    static func detect() -> NotchGeometry {
-        let screen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens[0]
+    /// Vybere monitor podle nastavení (víc monitorů): s výřezem / hlavní / pod kurzorem.
+    static func targetScreen(mode: String = AppSettings.shared.displayMode) -> NSScreen {
+        let all = NSScreen.screens
+        guard !all.isEmpty else { return NSScreen.main! }
+        switch mode {
+        case "main": return all[0]
+        case "mouse":
+            let p = NSEvent.mouseLocation
+            return all.first { NSMouseInRect(p, $0.frame, false) } ?? all[0]
+        default: return all.first { $0.safeAreaInsets.top > 0 } ?? all[0]
+        }
+    }
+
+    static func detect(on target: NSScreen? = nil) -> NotchGeometry {
+        let screen = target ?? targetScreen()
         let top = screen.safeAreaInsets.top
         if top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
             let width = screen.frame.width - left.width - right.width
             return NotchGeometry(screen: screen, notchSize: CGSize(width: width, height: top))
         }
-        // Mac bez notche – simulujeme malý ostrůvek pod horní hranou.
-        return NotchGeometry(screen: screen, notchSize: CGSize(width: 200, height: 32))
+        // Monitor bez notche – simulujeme ostrůvek vysoký jako horní lišta.
+        let bar = screen.frame.maxY - screen.visibleFrame.maxY
+        return NotchGeometry(screen: screen, notchSize: CGSize(width: 200, height: bar > 20 && bar < 50 ? bar : 32))
     }
 
     /// Frame okna v souřadnicích obrazovky (origin vlevo dole).

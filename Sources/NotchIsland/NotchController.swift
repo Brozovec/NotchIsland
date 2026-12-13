@@ -13,7 +13,7 @@ final class NotchState: ObservableObject {
     @Published var isExpanded = false { didSet { NotchState.isExpanded = isExpanded } }
     @Published var selectedTab: NotchTab = .home { didSet { NotchState.visibleTab = selectedTab } }
     @Published var compact: CompactMode = .none
-    let geometry: NotchGeometry
+    @Published var geometry: NotchGeometry
     private var bag = Set<AnyCancellable>()
 
     init(geometry: NotchGeometry) {
@@ -74,7 +74,9 @@ final class NotchController {
     static var closeRequest: (() -> Void)?
     /// Přepočet výšky panelu (např. Dnes/Týden).
     static var relayout: (() -> Void)?
-    private let geometry = NotchGeometry.detect()
+    /// Přesun na jiný monitor (změna nastavení / připojení monitoru).
+    static var relocate: (() -> Void)?
+    private var geometry: NotchGeometry { state.geometry }
     private let state: NotchState
     private let panel: NotchPanel
     private var monitors: [Any] = []
@@ -86,8 +88,9 @@ final class NotchController {
     private var bag = Set<AnyCancellable>()
 
     init() {
-        state = NotchState(geometry: geometry)
-        panel = NotchPanel(frame: geometry.windowFrame)
+        let g = NotchGeometry.detect()
+        state = NotchState(geometry: g)
+        panel = NotchPanel(frame: g.windowFrame)
         let host = FirstMouseHostingView(rootView: NotchRootView().environmentObject(state))
         host.sizingOptions = []   // nikdy neměnit velikost okna podle obsahu (jinak se panel posouvá dolů)
         host.safeAreaRegions = []  // okno leží přes výřez – SwiftUI by jinak obsah odsazovalo o výšku notche
@@ -107,6 +110,11 @@ final class NotchController {
         }.store(in: &bag)
         installMouseMonitors()
         NotchController.closeRequest = { [weak self] in self?.close() }
+        NotchController.relocate = { [weak self] in self?.relocate(force: true) }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            // po připojení/odpojení monitoru se mění souřadnice všech obrazovek
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Task { @MainActor in self?.relocate(force: true) } }
+        }
         NotchController.relayout = { [weak self] in
             guard let self else { return }
             withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { self.state.objectWillChange.send() }
@@ -178,8 +186,67 @@ final class NotchController {
         } as Any)
     }
 
+    // MARK: fullscreen (hry, video): ostrůvek schovat, ukázat jen po najetí k hornímu okraji
+    private var hiddenForFullscreen = false
+    private var fullscreenActive = false
+    private var lastFullscreenCheck = Date.distantPast
+
+    /// Má aplikace v popředí okno přes celý displej? (CGWindowList – rozměry oken jdou číst bez oprávnění)
+    private static func frontmostIsFullscreen(on screen: NSScreen) -> Bool {
+        guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+              app.bundleIdentifier != "com.apple.finder" else { return false }
+        let pid = app.processIdentifier
+        guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return false }
+        let display = CGDisplayBounds(id)
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
+        for w in list {
+            guard (w[kCGWindowOwnerPID as String] as? pid_t) == pid, (w[kCGWindowLayer as String] as? Int) == 0,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat],
+                  let x = b["X"], let y = b["Y"], let wd = b["Width"], let ht = b["Height"] else { continue }
+            let r = CGRect(x: x, y: y, width: wd, height: ht)
+            if r.minX <= display.minX + 1, r.minY <= display.minY + 1, r.maxX >= display.maxX - 1, r.maxY >= display.maxY - 1 { return true }
+        }
+        return false
+    }
+
+    /// Vrací true, když je ostrůvek kvůli fullscreenu schovaný a hover se má ignorovat.
+    private func updateFullscreenHiding(_ p: NSPoint) -> Bool {
+        if state.isExpanded { return false }
+        let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens[0]
+        if Date().timeIntervalSince(lastFullscreenCheck) > 0.5 {
+            lastFullscreenCheck = Date(); fullscreenActive = Self.frontmostIsFullscreen(on: screen)
+        }
+        let atTop = p.y >= screen.frame.maxY - 2 && abs(p.x - screen.frame.midX) < 260
+        if fullscreenActive && !atTop {
+            if !hiddenForFullscreen { hiddenForFullscreen = true; panel.orderOut(nil); cursorOverlay.setZone(.zero) }
+            return true
+        }
+        if hiddenForFullscreen { hiddenForFullscreen = false; panel.orderFrontRegardless(); updateCursorZone() }
+        return false
+    }
+
+    private var lastRelocateCheck = Date.distantPast
+    /// Přestěhuje ostrůvek na monitor podle nastavení. Rozbalený panel se nikdy nestěhuje.
+    private func relocate(force: Bool = false) {
+        if state.isExpanded { return }
+        let target = NotchGeometry.targetScreen()
+        if !force, target == geometry.screen { return }
+        let g = NotchGeometry.detect(on: target)
+        if !force, g.screen.frame == geometry.screen.frame, g.notchSize == geometry.notchSize { return }
+        state.geometry = g
+        hiddenForFullscreen = false; lastFullscreenCheck = .distantPast
+        syncWindowFrame()
+        panel.orderFrontRegardless()
+        updateCursorZone()
+    }
+
     private func handleMouseMoved() {
         let p = NSEvent.mouseLocation
+        if AppSettings.shared.displayMode == "mouse", !state.isExpanded, Date().timeIntervalSince(lastRelocateCheck) > 0.25 {
+            lastRelocateCheck = Date()
+            if !NSMouseInRect(p, geometry.screen.frame, false) { relocate() }
+        }
+        if updateFullscreenHiding(p) { return }
         var hotRect = state.isExpanded ? geometry.expandedRect.insetBy(dx: -24, dy: -24) : state.collapsedRect.insetBy(dx: -6, dy: -2)
         // Nahoru bez limitu: pod kamerou / nad horní hranou se poloha hlásí nespolehlivě, ale pořád jsme "uvnitř".
         hotRect.size.height += 200

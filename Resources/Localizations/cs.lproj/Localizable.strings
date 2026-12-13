@@ -187,3 +187,9 @@
 "Spojení" = "Spojení";
 "%d míst" = "%d míst";
 "Kč" = "Kč";
+
+"Monitor" = "Monitor";
+"S výřezem" = "S výřezem";
+"Hlavní" = "Hlavní";
+"Pod kurzorem" = "Pod kurzorem";
+"Při více monitorech: kde se ostrůvek zobrazí. „Pod kurzorem“ ho přesune na monitor, kde máš myš." = "Při více monitorech: kde se ostrůvek zobrazí. „Pod kurzorem“ ho přesune na monitor, kde máš myš.";

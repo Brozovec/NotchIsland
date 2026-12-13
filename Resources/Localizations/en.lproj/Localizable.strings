@@ -187,3 +187,9 @@
 "Spojení" = "Routes";
 "%d míst" = "%d seats";
 "Kč" = "CZK";
+
+"Monitor" = "Display";
+"S výřezem" = "With notch";
+"Hlavní" = "Main";
+"Pod kurzorem" = "Under cursor";
+"Při více monitorech: kde se ostrůvek zobrazí. „Pod kurzorem“ ho přesune na monitor, kde máš myš." = "With multiple displays: where the island appears. “Under cursor” moves it to the display your mouse is on.";

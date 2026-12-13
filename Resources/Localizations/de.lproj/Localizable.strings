@@ -187,3 +187,9 @@
 "Spojení" = "Verbindungen";
 "%d míst" = "%d Plätze";
 "Kč" = "CZK";
+
+"Monitor" = "Monitor";
+"S výřezem" = "Mit Notch";
+"Hlavní" = "Haupt";
+"Pod kurzorem" = "Unter Cursor";
+"Při více monitorech: kde se ostrůvek zobrazí. „Pod kurzorem“ ho přesune na monitor, kde máš myš." = "Bei mehreren Monitoren: wo die Insel erscheint. „Unter Cursor“ verschiebt sie auf den Monitor mit der Maus.";
